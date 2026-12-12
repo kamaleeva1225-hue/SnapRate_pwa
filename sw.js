@@ -1,7 +1,8 @@
-const CACHE_NAME = 'snaprate-gh-pages-v1';
+const CACHE_NAME = 'snaprate-v3-gh-cache-v1';
 const ASSETS = [
   './',
   './index.html',
+  './app.js',
   './manifest.json',
   './apple-touch-icon.png',
   './icon-192.png',
@@ -29,13 +30,14 @@ self.addEventListener('fetch', (e) => {
 
   e.respondWith(
     caches.match(e.request).then((cached) => {
-      return cached || fetch(e.request).then((res) => {
+      const net = fetch(e.request).then((res) => {
         if (res && res.status === 200) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
         }
         return res;
       }).catch(() => cached);
+      return cached || net;
     })
   );
 });

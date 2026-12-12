@@ -1,7 +1,7 @@
 {
-  "name": "SnapRate — Инструкция и Конвертер",
+  "name": "SnapRate — Конвертер валют",
   "short_name": "SnapRate",
-  "description": "Инструкция по установке PWA на iPhone и быстрый конвертер валют с камерой",
+  "description": "Сканер ценников по камере и офлайн-конвертер 38 валют",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
