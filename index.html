@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e1116" />
+
+  <!-- PWA для iPhone (Safari) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SnapRate" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="manifest" href="./manifest.json" />
+
+  <title>SnapRate — Инструкция и Конвертер</title>
+  <style>
+    :root {
+      --bg: #0e1116;
+      --surface: #171c24;
+      --surface-2: #1f2631;
+      --border: #2b3444;
+      --text: #f3f6fc;
+      --muted: #8b97ad;
+      --accent: #3b82f6;
+      --green: #10b981;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: calc(env(safe-area-inset-top, 16px) + 12px) 16px calc(env(safe-area-inset-bottom, 20px) + 20px);
+      line-height: 1.5;
+    }
+    .container { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .header {
+      display: flex; align-items: center; gap: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 14px; border-radius: 18px;
+    }
+    .app-icon { width: 54px; height: 54px; border-radius: 13px; border: 1px solid var(--border); }
+    .title { font-size: 18px; font-weight: 800; }
+    .subtitle { font-size: 12.5px; color: var(--muted); }
+    .tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      background: var(--surface); padding: 5px; border-radius: 14px; border: 1px solid var(--border);
+    }
+    .tab-btn {
+      padding: 10px; border: none; border-radius: 10px;
+      background: transparent; color: var(--muted); font-weight: 700; font-size: 13.5px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent); color: #fff; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .card h2 { font-size: 16px; font-weight: 700; color: #fff; }
+    .step {
+      display: flex; gap: 10px; align-items: flex-start;
+      background: var(--bg); padding: 11px 12px; border-radius: 12px; border: 1px solid var(--border);
+    }
+    .step-num {
+      width: 24px; height: 24px; border-radius: 50%; background: var(--accent);
+      color: #fff; font-weight: 800; font-size: 12px;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px;
+    }
+    .step-text { font-size: 13.5px; color: var(--text); }
+    .step-text strong { color: #93c5fd; }
+    .badge-ok {
+      display: inline-block; padding: 4px 10px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.15); color: var(--green);
+      font-size: 12px; font-weight: 700;
+    }
+    /* Мини-конвертер на второй вкладке */
+    .conv-row { display: grid; grid-template-columns: 1fr 42px 1fr; gap: 8px; align-items: center; }
+    select, input {
+      width: 100%; height: 44px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); padding: 0 12px; font-size: 16px; font-weight: 700; outline: none;
+    }
+    .swap {
+      height: 44px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--accent); font-size: 18px; font-weight: 700; cursor: pointer;
+    }
+    .res-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; text-align: right; font-size: 24px; font-weight: 800; color: var(--green);
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <img src="./apple-touch-icon.png" alt="SnapRate" class="app-icon" />
+      <div>
+        <div class="title">SnapRate PWA</div>
+        <div class="subtitle">Готово для GitHub Pages и iPhone</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" id="btn-guide" onclick="showTab('guide')">Инструкция iOS</button>
+      <button class="tab-btn" id="btn-calc" onclick="showTab('calc')">Конвертер</button>
+    </div>
+
+    <div id="tab-guide" class="card">
+      <div><span class="badge-ok" id="mode-status">Открыто в браузере</span></div>
+      <h2>Как поставить на рабочий стол iPhone</h2>
+
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-text">Откройте эту ссылку строго в браузере <strong>Safari</strong> на iPhone.</div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-text">Нажмите кнопку <strong>«Поделиться»</strong> (квадрат со стрелкой вверх) на нижней панели Safari.</div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-text">Пролистайте меню вниз и выберите <strong>«На экран „Домой“»</strong> → <strong>«Добавить»</strong>.</div>
+      </div>
+      <div class="step">
+        <div class="step-num">4</div>
+        <div class="step-text">Запустите иконку <strong>SnapRate</strong> с рабочего стола — приложение откроется на весь экран и будет работать даже без интернета.</div>
+      </div>
+    </div>
+
+    <div id="tab-calc" class="card hidden">
+      <h2>Быстрый перевод валют</h2>
+      <div class="conv-row">
+        <select id="fromCurr" onchange="calc()">
+          <option value="RUB" selected>₽ RUB (Россия)</option>
+          <option value="USD">$ USD (США)</option>
+          <option value="EUR">€ EUR (Евросоюз)</option>
+          <option value="CNY">¥ CNY (Китай)</option>
+          <option value="TRY">₺ TRY (Турция)</option>
+          <option value="KZT">₸ KZT (Казахстан)</option>
+          <option value="AED">د.إ AED (ОАЭ)</option>
+          <option value="THB">฿ THB (Таиланд)</option>
+        </select>
+        <button class="swap" onclick="swapCurr()">⇄</button>
+        <select id="toCurr" onchange="calc()">
+          <option value="USD" selected>$ USD (США)</option>
+          <option value="RUB">₽ RUB (Россия)</option>
+          <option value="EUR">€ EUR (Евросоюз)</option>
+          <option value="CNY">¥ CNY (Китай)</option>
+          <option value="TRY">₺ TRY (Турция)</option>
+          <option value="KZT">₸ KZT (Казахстан)</option>
+          <option value="AED">د.إ AED (ОАЭ)</option>
+          <option value="THB">฿ THB (Таиланд)</option>
+        </select>
+      </div>
+      <input type="number" id="amount" inputmode="decimal" value="1000" oninput="calc()" />
+      <div class="res-box" id="result">10.81 $</div>
+      <div class="subtitle" id="rateNote">Курс загружается...</div>
+    </div>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+    }
+
+    const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    if (isStandalone) {
+      document.getElementById('mode-status').textContent = '✓ Запущено как PWA-приложение';
+    }
+
+    function showTab(name) {
+      document.getElementById('tab-guide').classList.toggle('hidden', name !== 'guide');
+      document.getElementById('tab-calc').classList.toggle('hidden', name !== 'calc');
+      document.getElementById('btn-guide').classList.toggle('active', name === 'guide');
+      document.getElementById('btn-calc').classList.toggle('active', name === 'calc');
+    }
+
+    let rates = { USD: 1, RUB: 92.5, EUR: 0.92, CNY: 7.24, TRY: 34.2, KZT: 485, AED: 3.67, THB: 33.8 };
+    const symbols = { USD: '$', RUB: '₽', EUR: '€', CNY: '¥', TRY: '₺', KZT: '₸', AED: 'د.إ', THB: '฿' };
+
+    try {
+      const saved = JSON.parse(localStorage.getItem('snaprate_gh_rates') || 'null');
+      if (saved) rates = { ...rates, ...saved };
+    } catch {}
+
+    function calc() {
+      const f = document.getElementById('fromCurr').value;
+      const t = document.getElementById('toCurr').value;
+      const val = parseFloat(document.getElementById('amount').value) || 0;
+      const res = val * ((rates[t] || 1) / (rates[f] || 1));
+      document.getElementById('result').textContent =
+        res.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ' + (symbols[t] || t);
+    }
+
+    function swapCurr() {
+      const fEl = document.getElementById('fromCurr');
+      const tEl = document.getElementById('toCurr');
+      const tmp = fEl.value;
+      fEl.value = tEl.value;
+      tEl.value = tmp;
+      calc();
+    }
+
+    fetch('https://open.er-api.com/v6/latest/USD')
+      .then(r => r.json())
+      .then(d => {
+        if (d && d.rates) {
+          Object.keys(rates).forEach(k => { if (d.rates[k]) rates[k] = d.rates[k]; });
+          localStorage.setItem('snaprate_gh_rates', JSON.stringify(rates));
+          document.getElementById('rateNote').textContent = 'Актуальный курс (сохранён в кэш)';
+          calc();
+        }
+      })
+      .catch(() => {
+        document.getElementById('rateNote').textContent = 'Офлайн-режим (курс из кэша)';
+      });
+
+    calc();
+  </script>
+</body>
+</html>
