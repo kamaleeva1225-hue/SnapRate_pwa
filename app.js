@@ -44,361 +44,6 @@
 
   const STORAGE_KEY = 'snaprate_appmint_v3';
   const DEFAULT_API = 'https://open.er-api.com/v6/latest/USD';
-  const GW = 16;
-  const GH = 24;
-  let CACHED_TEMPLATES = null;
-
-  function buildDigitTemplates() {
-    if (CACHED_TEMPLATES) return CACHED_TEMPLATES;
-    const templates = {};
-    const c = document.createElement('canvas');
-    c.width = 48;
-    c.height = 64;
-    const ctx = c.getContext('2d', { willReadFrequently: true });
-    const fonts = [
-      'bold 46px Arial, Helvetica, sans-serif',
-      '46px Arial, Helvetica, sans-serif',
-      'bold 46px "Roboto", "Segoe UI", sans-serif',
-      'bold 44px "Courier New", monospace',
-      '900 46px Impact, "Arial Black", sans-serif'
-    ];
-
-    for (let d = 0; d <= 9; d++) {
-      const ch = String(d);
-      templates[ch] = [];
-      if (!ctx) continue;
-
-      for (const font of fonts) {
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, c.width, c.height);
-        ctx.fillStyle = '#fff';
-        ctx.font = font;
-        ctx.textBaseline = 'top';
-        ctx.fillText(ch, 8, 6);
-
-        const img = ctx.getImageData(0, 0, c.width, c.height).data;
-        let minX = c.width, maxX = 0, minY = c.height, maxY = 0;
-        for (let y = 0; y < c.height; y++) {
-          for (let x = 0; x < c.width; x++) {
-            if (img[(y * c.width + x) * 4] > 90) {
-              if (x < minX) minX = x;
-              if (x > maxX) maxX = x;
-              if (y < minY) minY = y;
-              if (y > maxY) maxY = y;
-            }
-          }
-        }
-        if (maxX <= minX || maxY <= minY) continue;
-
-        const bw = maxX - minX + 1;
-        const bh = maxY - minY + 1;
-        const vec = new Float32Array(GW * GH);
-        let mean = 0;
-        for (let gy = 0; gy < GH; gy++) {
-          const sy = Math.min(maxY, minY + Math.floor(((gy + 0.5) / GH) * bh));
-          for (let gx = 0; gx < GW; gx++) {
-            const sx = Math.min(maxX, minX + Math.floor(((gx + 0.5) / GW) * bw));
-            const val = img[(sy * c.width + sx) * 4] / 255;
-            vec[gy * GW + gx] = val;
-            mean += val;
-          }
-        }
-        mean /= GW * GH;
-        let norm = 0;
-        for (let i = 0; i < vec.length; i++) {
-          vec[i] -= mean;
-          norm += vec[i] * vec[i];
-        }
-        norm = Math.sqrt(norm) || 1;
-        for (let i = 0; i < vec.length; i++) vec[i] /= norm;
-        templates[ch].push(vec);
-      }
-    }
-    CACHED_TEMPLATES = templates;
-    return templates;
-  }
-
-  function extractCandidatesFromPolar(bin, targetW, targetH, templates) {
-    const total = targetW * targetH;
-    const visited = new Uint8Array(total);
-    const stack = new Int32Array(total);
-    const allBlobs = [];
-
-    for (let y = 1; y < targetH - 1; y++) {
-      for (let x = 1; x < targetW - 1; x++) {
-        const idx = y * targetW + x;
-        if (!bin[idx] || visited[idx]) continue;
-
-        let top = 0;
-        stack[top++] = idx;
-        visited[idx] = 1;
-        let minX = x, maxX = x, minY = y, maxY = y, area = 0;
-
-        while (top > 0) {
-          const cur = stack[--top];
-          const cx = cur % targetW;
-          const cy = (cur / targetW) | 0;
-          area++;
-          if (cx < minX) minX = cx;
-          if (cx > maxX) maxX = cx;
-          if (cy < minY) minY = cy;
-          if (cy > maxY) maxY = cy;
-
-          for (let dy = -1; dy <= 1; dy++) {
-            const ny = cy + dy;
-            if (ny < 0 || ny >= targetH) continue;
-            for (let dx = -1; dx <= 1; dx++) {
-              if (dx === 0 && dy === 0) continue;
-              const nx = cx + dx;
-              if (nx < 0 || nx >= targetW) continue;
-              const nb = ny * targetW + nx;
-              if (bin[nb] && !visited[nb]) {
-                visited[nb] = 1;
-                stack[top++] = nb;
-              }
-            }
-          }
-        }
-
-        const bw = maxX - minX + 1;
-        const bh = maxY - minY + 1;
-        if (area >= 4 && bw <= targetW * 0.5 && bh <= targetH * 0.9) {
-          allBlobs.push({ minX, maxX, minY, maxY, bw, bh, area });
-        }
-      }
-    }
-
-    const digitBoxes = allBlobs.filter(
-      (b) => b.bh >= targetH * 0.16 && b.bh <= targetH * 0.86 && b.bw >= 3 && b.bw <= b.bh * 1.15 && b.area >= 20
-    );
-    if (!digitBoxes.length) return [];
-
-    const centerX = targetW / 2;
-    const centerY = targetH / 2;
-    digitBoxes.sort((a, b) => {
-      const scoreA = a.bh - Math.abs((a.minY + a.maxY) / 2 - centerY) * 0.35 - Math.abs((a.minX + a.maxX) / 2 - centerX) * 0.08;
-      const scoreB = b.bh - Math.abs((b.minY + b.maxY) / 2 - centerY) * 0.35 - Math.abs((b.minX + b.maxX) / 2 - centerX) * 0.08;
-      return scoreB - scoreA;
-    });
-
-    const anchor = digitBoxes[0];
-    const refH = anchor.bh;
-    const refMidY = (anchor.minY + anchor.maxY) / 2;
-    const baseLineY = anchor.maxY;
-
-    const lineDigits = digitBoxes
-      .filter((b) => Math.abs((b.minY + b.maxY) / 2 - refMidY) < refH * 0.42 && b.bh >= refH * 0.58)
-      .sort((a, b) => a.minX - b.minX);
-
-    if (!lineDigits.length || lineDigits.length > 9) return [];
-
-    const dotBoxes = allBlobs.filter(
-      (b) =>
-        b.bh >= 2 &&
-        b.bh <= refH * 0.32 &&
-        b.bw <= refH * 0.28 &&
-        Math.abs(b.maxY - baseLineY) <= refH * 0.25 &&
-        b.minX > lineDigits[0].minX &&
-        b.maxX < lineDigits[lineDigits.length - 1].maxX
-    );
-
-    const tokens = [
-      ...lineDigits.map((box) => ({ type: 'digit', box })),
-      ...dotBoxes.map((box) => ({ type: 'dot', x: (box.minX + box.maxX) / 2 }))
-    ].sort((a, b) => (a.type === 'digit' ? a.box.minX : a.x) - (b.type === 'digit' ? b.box.minX : b.x));
-
-    let primaryStr = '';
-    let altStr = '';
-    let hasDot = false;
-    let prevRightX = null;
-
-    for (const tok of tokens) {
-      if (tok.type === 'dot') {
-        if (!hasDot && primaryStr.length > 0) {
-          primaryStr += '.';
-          altStr += '.';
-          hasDot = true;
-        }
-        continue;
-      }
-
-      const b = tok.box;
-      if (prevRightX !== null) {
-        const gap = b.minX - prevRightX;
-        if (gap > refH * 0.75 && primaryStr.length >= 1) break;
-      }
-      prevRightX = b.maxX;
-
-      if (b.bw / b.bh < 0.33) {
-        primaryStr += '1';
-        altStr += '1';
-        continue;
-      }
-
-      const vec = new Float32Array(GW * GH);
-      let mean = 0;
-      for (let gy = 0; gy < GH; gy++) {
-        const sy = Math.min(b.maxY, b.minY + Math.floor(((gy + 0.5) / GH) * b.bh));
-        for (let gx = 0; gx < GW; gx++) {
-          const sx = Math.min(b.maxX, b.minX + Math.floor(((gx + 0.5) / GW) * b.bw));
-          const val = bin[sy * targetW + sx];
-          vec[gy * GW + gx] = val;
-          mean += val;
-        }
-      }
-      mean /= GW * GH;
-      let norm = 0;
-      for (let i = 0; i < vec.length; i++) {
-        vec[i] -= mean;
-        norm += vec[i] * vec[i];
-      }
-      norm = Math.sqrt(norm) || 1;
-      for (let i = 0; i < vec.length; i++) vec[i] /= norm;
-
-      let bestDigit = '';
-      let bestScore = -2;
-      let secondDigit = '';
-      let secondScore = -2;
-
-      for (const [d, tplList] of Object.entries(templates)) {
-        let maxForDigit = -2;
-        for (const tpl of tplList) {
-          let dot = 0;
-          for (let i = 0; i < vec.length; i++) dot += vec[i] * tpl[i];
-          if (dot > maxForDigit) maxForDigit = dot;
-        }
-        if (maxForDigit > bestScore) {
-          secondScore = bestScore;
-          secondDigit = bestDigit;
-          bestScore = maxForDigit;
-          bestDigit = d;
-        } else if (maxForDigit > secondScore) {
-          secondScore = maxForDigit;
-          secondDigit = d;
-        }
-      }
-
-      if (bestScore >= 0.25) {
-        primaryStr += bestDigit;
-        altStr += secondScore >= 0.25 && bestScore - secondScore < 0.08 ? secondDigit : bestDigit;
-      }
-    }
-
-    const out = [];
-    const addNum = (s) => {
-      const clean = s.replace(/\.$/, '');
-      const v = parseFloat(clean);
-      if (Number.isFinite(v) && v > 0 && !out.includes(v)) out.push(v);
-    };
-
-    addNum(primaryStr);
-    addNum(altStr);
-
-    if (!hasDot && primaryStr.length >= 3 && primaryStr.length <= 6) {
-      addNum(primaryStr.slice(0, -2) + '.' + primaryStr.slice(-2));
-    }
-    return out;
-  }
-
-  function smartRecognizePrice(canvas, source, cropCenter) {
-    const sw = source.videoWidth || source.naturalWidth || source.width;
-    const sh = source.videoHeight || source.naturalHeight || source.height;
-    if (!sw || !sh) return { primary: null, candidates: [] };
-
-    const sx = cropCenter ? Math.floor(sw * 0.14) : 0;
-    const sy = cropCenter ? Math.floor(sh * 0.32) : Math.floor(sh * 0.12);
-    const cw = cropCenter ? Math.floor(sw * 0.72) : sw;
-    const ch = cropCenter ? Math.floor(sh * 0.36) : Math.floor(sh * 0.76);
-
-    const targetW = Math.min(480, cw);
-    const scale = targetW / cw;
-    const targetH = Math.max(48, Math.round(ch * scale));
-
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return { primary: null, candidates: [] };
-
-    ctx.drawImage(source, sx, sy, cw, ch, 0, 0, targetW, targetH);
-    const data = ctx.getImageData(0, 0, targetW, targetH).data;
-    const total = targetW * targetH;
-    const rawGray = new Uint8Array(total);
-
-    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-      rawGray[p] = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
-    }
-
-    const gray = new Uint8Array(total);
-    const hist = new Uint32Array(256);
-    for (let y = 0; y < targetH; y++) {
-      for (let x = 0; x < targetW; x++) {
-        const idx = y * targetW + x;
-        if (x === 0 || y === 0 || x === targetW - 1 || y === targetH - 1) {
-          gray[idx] = rawGray[idx];
-        } else {
-          const sum3 =
-            rawGray[idx - targetW - 1] +
-            rawGray[idx - targetW] * 2 +
-            rawGray[idx - targetW + 1] +
-            rawGray[idx - 1] * 2 +
-            rawGray[idx] * 4 +
-            rawGray[idx + 1] * 2 +
-            rawGray[idx + targetW - 1] +
-            rawGray[idx + targetW] * 2 +
-            rawGray[idx + targetW + 1];
-          gray[idx] = sum3 >> 4;
-        }
-        hist[gray[idx]]++;
-      }
-    }
-
-    let sum = 0;
-    for (let t = 0; t < 256; t++) sum += t * hist[t];
-    let sumB = 0, wB = 0, maxVar = 0, threshold = 128;
-    for (let t = 0; t < 256; t++) {
-      wB += hist[t];
-      if (wB === 0) continue;
-      const wF = total - wB;
-      if (wF === 0) break;
-      sumB += t * hist[t];
-      const mB = sumB / wB;
-      const mF = (sum - sumB) / wF;
-      const varBetween = wB * wF * (mB - mF) * (mB - mF);
-      if (varBetween > maxVar) {
-        maxVar = varBetween;
-        threshold = t;
-      }
-    }
-
-    const templates = buildDigitTemplates();
-    const darkBin = new Uint8Array(total);
-    const lightBin = new Uint8Array(total);
-    let darkCount = 0;
-
-    for (let i = 0; i < total; i++) {
-      const isDark = gray[i] < threshold;
-      if (isDark) darkCount++;
-      darkBin[i] = isDark ? 1 : 0;
-      lightBin[i] = isDark ? 0 : 1;
-    }
-
-    const firstBin = darkCount < total * 0.55 ? darkBin : lightBin;
-    const secondBin = darkCount < total * 0.55 ? lightBin : darkBin;
-
-    const c1 = extractCandidatesFromPolar(firstBin, targetW, targetH, templates);
-    const c2 = c1.length === 0 ? extractCandidatesFromPolar(secondBin, targetW, targetH, templates) : [];
-
-    const merged = [];
-    for (const v of [...c1, ...c2]) {
-      if (!merged.includes(v)) merged.push(v);
-    }
-
-    return {
-      primary: merged.length > 0 ? merged[0] : null,
-      candidates: merged.slice(0, 4)
-    };
-  }
-
   // Состояние приложения
   const initialRates = {};
   CURRENCIES.forEach((c) => { initialRates[c.code] = c.rate; });
@@ -740,14 +385,15 @@
   };
 
   el.previewImg.onload = () => {
-    const res = smartRecognizePrice(el.canvas, el.previewImg, false);
+    if (!state.uploadedPhoto) return;
+    const res = snapRateOcr.recognizeSource(el.canvas, el.previewImg);
     state.candidates = res.candidates;
     if (res.primary !== null) {
       state.amount = String(res.primary);
       el.amountInput.value = state.amount;
       notify('Распознано с фото: ' + res.primary);
     } else {
-      notify('Фото загружено — введите или уточните сумму');
+      notify('Цена не найдена. Введите сумму вручную');
     }
     renderUI();
   };
@@ -816,10 +462,12 @@
     setTimeout(() => el.shutterFlash.classList.remove('active'), 160);
 
     let res = { primary: null, candidates: [] };
-    if (state.uploadedPhoto && el.previewImg) {
-      res = smartRecognizePrice(el.canvas, el.previewImg, false);
-    } else if (el.video && el.video.readyState >= 2) {
-      res = smartRecognizePrice(el.canvas, el.video, true);
+    const hasPhoto = state.uploadedPhoto && el.previewImg.complete && el.previewImg.naturalWidth;
+    const hasCameraFrame = !state.uploadedPhoto && el.video.readyState >= 2;
+    if (hasPhoto) {
+      res = snapRateOcr.recognizeSource(el.canvas, el.previewImg);
+    } else if (hasCameraFrame) {
+      res = snapRateOcr.recognizeSource(el.canvas, el.video, document.querySelector('.reticle'));
     }
 
     state.candidates = res.candidates;
@@ -828,7 +476,7 @@
       el.amountInput.value = state.amount;
       notify('Считана цена: ' + res.primary);
     } else {
-      notify('Пересчитано по текущему курсу');
+      notify(hasPhoto || hasCameraFrame ? 'Цена не найдена. Проверьте сумму' : 'Пересчитано по текущему курсу');
     }
     renderUI();
   };

@@ -1,8 +1,10 @@
-const CACHE_NAME = 'snaprate-v3-gh-cache-v1';
+const CACHE_NAME = 'snaprate-v4-ocr-v1';
 const ASSETS = [
   './',
   './index.html',
   './app.js',
+  './digit-model.js',
+  './ocr.js',
   './manifest.json',
   './apple-touch-icon.png',
   './icon-192.png',
@@ -11,14 +13,16 @@ const ASSETS = [
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith('snaprate-') && k !== CACHE_NAME).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -26,18 +30,12 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-  if (url.origin !== self.location.origin) return;
-
-  e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const net = fetch(e.request).then((res) => {
-        if (res && res.status === 200) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
-        }
-        return res;
-      }).catch(() => cached);
-      return cached || net;
-    })
-  );
+  const scope = self.registration.scope;
+  if (!url.href.startsWith(scope)) return;
+  const path = url.origin + url.pathname;
+  const asset = ASSETS.find((entry) => new URL(entry, scope).href === path);
+  if (!asset) return;
+  e.respondWith(caches.open(CACHE_NAME).then(async (cache) =>
+    (await cache.match(new URL(asset, scope))) || fetch(e.request)
+  ));
 });
